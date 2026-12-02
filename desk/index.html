@@ -250,7 +250,7 @@ function openForm(c,o){const isNew=!o;o=o?JSON.parse(JSON.stringify(o)):{id:newI
   let hist='';if(c==='clients'&&!isNew){const rel=[...S.requests.filter(x=>x.clientId===o.id).map(x=>['requests',x,'Request · '+(x.service||''),x.status]),...S.quotes.filter(x=>x.clientId===o.id).map(x=>['quotes',x,x.no+' · '+(x.title||'')+' · '+money(tot(x).total),x.status]),...S.jobs.filter(x=>x.clientId===o.id).map(x=>['jobs',x,'Job · '+(x.title||'')+' · '+money(x.value),x.stage]),...S.invoices.filter(x=>x.clientId===o.id).map(x=>['invoices',x,x.no+' · '+money(tot(x).total),isOver(x)?'Overdue':x.status])];
     hist=`<div class="hist"><h3>History</h3>${rel.map(([cc,x,t,s])=>`<div class="card tap" data-open="${cc}" data-id="${x.id}"><div class="hd"><span>${esc(t)}</span>${chip(s,stChip[s])}</div></div>`).join('')||'<div class="meta">Nothing yet.</div>'}<div class="acts"><button type="button" class="btn sm" data-new-for="requests">New request</button><button type="button" class="btn sm ghost" data-new-for="quotes">New quote</button></div></div>`}
   $('#sheet').innerHTML=`<form id="frm" novalidate><div class="hd"><h2>${isNew?'New '+NAMES[c]:esc(o.no||o.name||o.title||('Edit '+NAMES[c]))}</h2><button type="button" class="x" data-close aria-label="Close">×</button></div><div class="grid">${fields}</div>${hist}
-   <div class="foot">${isNew?'<span></span>':`<button type="button" class="btn danger" id="delBtn">Delete</button>`}<div class="acts" style="margin:0">${(c==='quotes'||c==='invoices')&&!isNew?`<button type="button" class="btn ghost" data-act="${c==='quotes'?'copyQ':'copyI'}" data-id="${o.id}">Copy text</button>`:''}<button class="btn" type="submit">Save</button></div></div></form>`;
+   <div class="foot">${isNew?'<span></span>':`<button type="button" class="btn danger" id="delBtn">Delete</button>`}<div class="acts" style="margin:0">${c==='quotes'&&o.token&&o.status!=='Declined'?`<button type="button" class="btn ghost" data-act="link" data-id="${o.id}">Client link</button>`:''}${(c==='quotes'||c==='invoices')&&!isNew?`<button type="button" class="btn ghost" data-act="${c==='quotes'?'copyQ':'copyI'}" data-id="${o.id}">Copy text</button>`:''}<button class="btn" type="submit">Save</button></div></div></form>`;
   $('#veil').classList.add('open');if(F[c].some(f=>f[2]==='items'))drawTot();
   const cs=$('#f_clientId');if(cs){cs.onchange=()=>{$('#nc').style.display=cs.value==='__new'?'grid':'none';if(cs.value==='__new')$('#nc_name').focus()}}
   setTimeout(()=>{const f=$('#sheet input:not([type=hidden]),#sheet select');if(isNew&&f&&matchMedia('(min-width:760px)').matches)f.focus()},50)}
@@ -258,7 +258,8 @@ function readItems(){return [...document.querySelectorAll('#items .it')].map(r=>
 function drawTot(){const o={items:readItems(),tax:$('#f_tax')?.value,deposit:$('#f_deposit')?.value};const t=tot(o);$('#tot').innerHTML=`<span>Subtotal ${money(t.sub)}${+o.tax?` · Tax ${money(t.tax)}`:''}</span><b>Total ${money(t.total)}</b>${+o.deposit?`<span>Deposit ${o.deposit}% = ${money(t.dep)} · Balance ${money(t.total-t.dep)}</span>`:''}`}
 function redrawItems(items){const box=$('#items');box.outerHTML=itemsHTML(items);$('#tot').remove();drawTot()}
 function closeForm(){$('#veil').classList.remove('open');form=null}
-async function submit(){const{c,o}=form;for(const[k,,t]of F[c]){if(t==='items'){o.items=readItems().filter(i=>i.desc||i.price);continue}const el=$('#f_'+k);if(!el)continue;o[k]=t==='number'?(el.value===''?'':+el.value):el.value.trim()}
+function readForm(){const{c,o}=form;for(const[k,,t]of F[c]){if(t==='items'){o.items=readItems().filter(i=>i.desc||i.price);continue}const el=$('#f_'+k);if(!el)continue;o[k]=t==='number'?(el.value===''?'':+el.value):el.value.trim()}return o}
+async function submit(){const{c}=form;const o=readForm();
   if(o.clientId==='__new'){const nm=$('#nc_name').value.trim();if(!nm){toast('Give the new client a name');return}const nc={id:newId(),name:nm,phone:$('#nc_phone').value.trim(),email:$('#nc_email').value.trim(),address:$('#nc_addr').value.trim(),source:o.source&&SOURCES.includes(o.source)?o.source:''};o.clientId=nc.id;save('clients',nc)}
   if(c==='clients'&&!o.name){toast('Name is required');return}
   if(c==='invoices'&&o.status==='Paid'&&!o.paidDate)o.paidDate=TODAY;
@@ -276,9 +277,11 @@ function docText(o,kind){const t=tot(o),c=byId('clients',o.clientId)||{};const L
 async function copy(txt){try{await navigator.clipboard.writeText(txt);toast('Copied. Paste it into a text or email.')}catch(e){$('#sheet').innerHTML=`<div class="hd"><h2>Copy this</h2><button class="x" data-close aria-label="Close">×</button></div><textarea style="width:100%;min-height:340px;border-radius:10px;padding:12px;border:1.5px solid var(--line);background:var(--panel);font-size:15px" readonly>${esc(txt)}</textarea>`;$('#veil').classList.add('open')}}
 const qUrl=q=>SITE+'/quote/?t='+q.token;
 const ACT={
- link(id){let q=form&&form.o.id===id?form.o:byId('quotes',id);if(!q.token){toast('Save the quote first');return}
-  if(q.status==='Draft'){q={...byId('quotes',id),status:'Sent',sentDate:TODAY};save('quotes',q)}
-  const first=(cname(q.clientId)||'').split(' ')[0];copy(`Hi ${first}, here's your quote from Midshore Custom Interiors for ${q.title||'your project'}. You can review it and approve it here:\n${qUrl(q)}\n\nAny questions, call or text me at (443) 366-8047.\n- Dom`)},
+ link(id){const inForm=form&&form.o.id===id;let q;
+  if(inForm){const st=$('#f_status');if(st&&st.value==='Draft'){st.value='Sent';const sd=$('#f_sentDate');if(sd&&!sd.value)sd.value=TODAY}q={...readForm()};if(q.clientId==='__new'){toast('Save the new client first');return}}
+  else{q=byId('quotes',id);if(q.status==='Draft'){q={...q,status:'Sent',sentDate:TODAY};save('quotes',q)}}
+  if(!q.token){toast('Save the quote first');return}
+  const first=(cname(q.clientId)||'').split(' ')[0];if(inForm)setTimeout(()=>submit(),0);copy(`Hi ${first}, here's your quote from Midshore Custom Interiors for ${q.title||'your project'}. You can review it and approve it here:\n${qUrl(q)}\n\nAny questions, call or text me at (443) 366-8047.\n- Dom`)},
  quoteReq(id){const r=byId('requests',id);const q={id:newId(),...blank('quotes'),clientId:r.clientId,title:r.service||'',requestId:id,terms:blank('quotes').terms};q.items=[{desc:r.service||'',qty:1,price:0}];save('requests',{...r,status:'Quoted'});openForm('quotes',q);form.isNew=true},
  qSent(id){const q=byId('quotes',id);save('quotes',{...q,status:'Sent',sentDate:q.sentDate||TODAY});toast('Marked sent')},
  qWon(id){save('quotes',{...byId('quotes',id),status:'Approved',approvedDate:TODAY});toast('Approved. Create the job next.')},
