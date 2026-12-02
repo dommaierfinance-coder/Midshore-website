@@ -447,8 +447,9 @@ const subj=`Project inquiry: ${v('f-type')}`;
 const fallback=()=>{out.innerHTML=`<b>Your message is ready.</b> Open it in your email app, or copy it and send it to ${EMAIL}.<pre>${esc(body)}</pre><div class="row"><a class="btn" href="mailto:${EMAIL}?subject=${encodeURIComponent(subj)}&body=${encodeURIComponent(body)}">Open in email</a><button type="button" class="btn ghost" id="cp">Copy message</button></div>`;
 document.getElementById('cp').addEventListener('click',async ev=>{try{await navigator.clipboard.writeText(body);ev.target.textContent='Copied'}catch(_){ev.target.textContent='Select and copy the text above'}})};
 const btn=f.querySelector('button[type=submit]');btn.disabled=true;btn.textContent='Sending…';out.hidden=true;
+const lead=fetch('https://tmvuitknxiujxzwnuulk.supabase.co/rest/v1/rpc/submit_lead',{method:'POST',headers:{apikey:'sb_publishable_njf8486ZN32L4RPaqc6HLg_d0T6O5XW','Content-Type':'application/json'},body:JSON.stringify({p_name:v('f-name'),p_contact:v('f-contact'),p_type:v('f-type'),p_town:v('f-town'),p_msg:v('f-msg'),p_hp:document.getElementById('f-hp').value})}).then(r=>r.ok).catch(()=>false);
 fetch('https://formsubmit.co/ajax/'+EMAIL,{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({_subject:subj,_template:'table',_captcha:'false',name:v('f-name'),contact:v('f-contact'),project:v('f-type'),town:v('f-town')||'-',message:v('f-msg')||'-',_honey:document.getElementById('f-hp').value})})
-.then(r=>r.json()).then(j=>{if(String(j.success)!=='true')throw 0;out.hidden=false;out.innerHTML=`<b>Thanks, ${esc(v('f-name'))}!</b> Your project details were sent. Dom will get back to you shortly to set up a design visit.`;f.reset()})
+.then(r=>r.json()).then(j=>String(j.success)==='true').catch(()=>false).then(async mail=>{const ok=await lead;if(!mail&&!ok)throw 0;out.hidden=false;out.innerHTML=`<b>Thanks, ${esc(v('f-name'))}!</b> Your project details were sent. Dom will get back to you shortly to set up a design visit.`;f.reset()})
 .catch(()=>{out.hidden=false;fallback()})
 .finally(()=>{btn.disabled=false;btn.textContent='Send project details'});
 });
