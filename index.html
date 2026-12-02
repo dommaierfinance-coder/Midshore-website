@@ -251,18 +251,6 @@ form{grid-template-columns:minmax(0,1fr)}
 <div class="svc" id="svc"></div>
 </div>
 </section>
-
-<section class="band" id="work" style="padding-top:0">
-<div class="wrap">
-<div class="sec-head">
-<h2>Recent work</h2>
-<p>A few recent projects from around the Mid-Shore. See the full gallery for more.</p>
-</div>
-<div class="gal" id="gal-preview"></div>
-<a class="btn ghost" href="#our-work" style="margin-top:24px">See all our work</a>
-</div>
-</section>
-
 <section class="band plaster" id="plaster">
 <div class="wrap">
 <div>
@@ -406,7 +394,6 @@ const gallery=[
 ['job-mudroom.jpg','built','Mudroom lockers and bench','Design concept for an entry wall']];
 const cats={built:'Built-ins',fire:'Fireplaces',media:'Media walls',furn:'Furniture',plaster:'Venetian plaster'};
 const fig=([src,k,title,place])=>`<figure>${photo(src,title,k)}<figcaption><b>${title}</b>${place?`<span>${place}</span>`:''}</figcaption></figure>`;
-document.getElementById('gal-preview').innerHTML=gallery.filter(g=>g[0]).slice(0,3).map(fig).join('');
 let cat='all';
 const drawGal=()=>{document.getElementById('gal').innerHTML=gallery.filter(g=>cat==='all'||g[1]===cat).map(fig).join('');
 document.getElementById('chips').innerHTML=[['all','All'],...Object.entries(cats).filter(([k])=>gallery.some(g=>g[1]===k))].map(([k,n])=>`<button type="button" data-c="${k}" aria-pressed="${k===cat}">${n}</button>`).join('')};
