@@ -81,6 +81,8 @@ main{padding:clamp(18px,3vw,36px) max(4vw,16px) 110px;max-width:1240px;width:100
 .fld label{font-size:14px;font-weight:700;color:var(--mute)}
 .fld input,.fld select,.fld textarea,.items input,.items select{border:1.5px solid var(--line);background:var(--panel);border-radius:10px;padding:9px 11px;min-height:44px;font-size:16px;width:100%}
 .fld textarea{min-height:84px;resize:vertical}
+.fld input[type=date]{-webkit-appearance:none;appearance:none;display:block;min-width:0;max-width:100%;text-align:left}
+.fld input::-webkit-date-and-time-value{text-align:left}
 .items{display:grid;gap:8px;margin-top:4px}
 .it{display:grid;grid-template-columns:minmax(0,1fr) 74px 104px 40px;gap:6px;align-items:center}
 .it .rm{border:0;background:transparent;color:var(--red);font-size:22px;height:44px}
