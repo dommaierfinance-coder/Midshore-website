@@ -98,6 +98,18 @@ main{padding:clamp(18px,3vw,36px) max(4vw,16px) 110px;max-width:1240px;width:100
 .login form{background:var(--bg);border-radius:18px;padding:28px;width:min(400px,100%);display:grid;gap:12px}
 .login p{margin:0;color:var(--mute)}.login .err{color:var(--red);font-weight:700}
 .out{margin-top:auto;background:transparent;border:1px solid #ffffff33;color:inherit;border-radius:10px;min-height:40px}
+.calc{border:1.5px solid var(--sage);border-radius:12px;background:var(--panel);margin-bottom:10px}
+.calc summary{padding:12px 14px;font-weight:700;cursor:pointer;min-height:44px;list-style-position:inside}
+.calc .in{padding:0 14px 14px;display:grid;gap:12px}
+.calc .g4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.calc .g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.calc h4{margin:0;font-size:14px;color:var(--mute);font-family:Montserrat}
+.calc .res{display:grid;gap:4px;background:var(--bg);border-radius:10px;padding:12px}
+.calc .res .row{display:flex;justify-content:space-between;gap:10px}.calc .res b{font-family:Montserrat}
+.calc .big{font-size:20px}
+.calc .flag{border-radius:8px;padding:6px 10px;font-size:14px;font-weight:600}
+.calc .flag.ok{background:light-dark(#e9ece4,#2a3a2f);color:var(--sageD)}.calc .flag.warn{background:light-dark(#f7ecd6,#3a311d);color:var(--amber)}.calc .flag.bad{background:light-dark(#f6e0dc,#3d2420);color:var(--red)}
+@media(max-width:600px){.calc .g4{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:900px){.out{margin:0;flex:none;padding:0 10px}.app{grid-template-columns:minmax(0,1fr)}.rail{position:sticky;height:auto;flex-direction:row;align-items:center;padding:10px 12px;gap:6px;z-index:4}.brand{margin:0 8px 0 0;flex:none}.brand span{display:none}.nav{display:flex;gap:4px;overflow-x:auto}.nav a{flex:none;padding:8px 12px}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.cols{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){.grid{grid-template-columns:minmax(0,1fr)}.it{grid-template-columns:minmax(0,1fr) 60px 90px 36px}.day{grid-template-columns:64px minmax(0,1fr)}}
 @media(prefers-reduced-motion:reduce){.bar div{transition:none}}
@@ -129,6 +141,11 @@ const SOURCES=['Website','Facebook','Instagram','Etsy','Referral','Realtor','Bui
 const COUNTIES=['Talbot','Caroline','Dorchester',"Queen Anne's",'Other MD','Out of state'];
 const PRESETS=[['Built-in cabinetry','lin ft'],['Fireplace surround','each'],['Media wall','each'],['Venetian plaster','sq ft'],['Custom furniture piece','each'],['Design & drawings','each'],['Installation labor','hr'],['Materials','lot'],['Engraved closing-gift board','each']];
 const GOAL=20000;
+/* Pricing defaults: editable in the calculator and remembered on this device. Market bands from 2026 cost guides (custom built-ins installed). */
+const PRICE_DEF={rate:50,markup:20};
+const BAND={low:400,high:1000};
+const getDef=()=>{try{return{...PRICE_DEF,...JSON.parse(localStorage.getItem('mci_price')||'{}')}}catch(e){return{...PRICE_DEF}}};
+const setDef=d=>{try{localStorage.setItem('mci_price',JSON.stringify(d))}catch(e){}};
 const SITE='https://www.midshorecustominteriors.com';
 const sb=window.supabase.createClient('https://tmvuitknxiujxzwnuulk.supabase.co','sb_publishable_njf8486ZN32L4RPaqc6HLg_d0T6O5XW');
 let view='home',filt={},srch='',form=null,offline=false;
@@ -244,16 +261,40 @@ function openForm(c,o){const isNew=!o;o=o?JSON.parse(JSON.stringify(o)):{id:newI
     if(t==='select')inp=`<select id="f_${k}">${op.map(x=>`<option ${x===v?'selected':''}>${esc(x)}</option>`).join('')}</select>`;
     else if(t==='client')inp=`<select id="f_${k}"><option value="">— Pick a client —</option>${opts.map(x=>`<option value="${esc(x.id)}" ${x.id===v?'selected':''}>${esc(x.name)}</option>`).join('')}<option value="__new">+ New client…</option></select><div id="nc" class="grid" style="display:none;margin-top:6px"><input id="nc_name" placeholder="Client name" aria-label="New client name"><input id="nc_phone" type="tel" placeholder="Phone" aria-label="New client phone"><input id="nc_email" type="email" placeholder="Email" aria-label="New client email"><input id="nc_addr" placeholder="Address" aria-label="New client address"></div>`;
     else if(t==='textarea')inp=`<textarea id="f_${k}">${esc(v)}</textarea>`;
-    else if(t==='items')inp=itemsHTML(o.items||[]);
+    else if(t==='items')inp=(c==='quotes'?calcHTML(o.title):'')+itemsHTML(o.items||[]);
     else inp=`<input id="f_${k}" type="${t}" ${t==='number'?'step="any" inputmode="decimal"':''} value="${esc(v)}">`;
     return `<div class="fld ${w||t==='client'&&c==='requests'?'w':''}"><label for="f_${k}">${l}</label>${inp}</div>`}).join('');
   let hist='';if(c==='clients'&&!isNew){const rel=[...S.requests.filter(x=>x.clientId===o.id).map(x=>['requests',x,'Request · '+(x.service||''),x.status]),...S.quotes.filter(x=>x.clientId===o.id).map(x=>['quotes',x,x.no+' · '+(x.title||'')+' · '+money(tot(x).total),x.status]),...S.jobs.filter(x=>x.clientId===o.id).map(x=>['jobs',x,'Job · '+(x.title||'')+' · '+money(x.value),x.stage]),...S.invoices.filter(x=>x.clientId===o.id).map(x=>['invoices',x,x.no+' · '+money(tot(x).total),isOver(x)?'Overdue':x.status])];
     hist=`<div class="hist"><h3>History</h3>${rel.map(([cc,x,t,s])=>`<div class="card tap" data-open="${cc}" data-id="${x.id}"><div class="hd"><span>${esc(t)}</span>${chip(s,stChip[s])}</div></div>`).join('')||'<div class="meta">Nothing yet.</div>'}<div class="acts"><button type="button" class="btn sm" data-new-for="requests">New request</button><button type="button" class="btn sm ghost" data-new-for="quotes">New quote</button></div></div>`}
   $('#sheet').innerHTML=`<form id="frm" novalidate><div class="hd"><h2>${isNew?'New '+NAMES[c]:esc(o.no||o.name||o.title||('Edit '+NAMES[c]))}</h2><button type="button" class="x" data-close aria-label="Close">×</button></div><div class="grid">${fields}</div>${hist}
    <div class="foot">${isNew?'<span></span>':`<button type="button" class="btn danger" id="delBtn">Delete</button>`}<div class="acts" style="margin:0">${c==='quotes'&&o.token&&o.status!=='Declined'?`<button type="button" class="btn ghost" data-act="link" data-id="${o.id}">Client link</button>`:''}${(c==='quotes'||c==='invoices')&&!isNew?`<button type="button" class="btn ghost" data-act="${c==='quotes'?'copyQ':'copyI'}" data-id="${o.id}">Copy text</button>`:''}<button class="btn" type="submit">Save</button></div></div></form>`;
-  $('#veil').classList.add('open');if(F[c].some(f=>f[2]==='items'))drawTot();
+  $('#veil').classList.add('open');if(F[c].some(f=>f[2]==='items'))drawTot();drawCalc();
   const cs=$('#f_clientId');if(cs){cs.onchange=()=>{$('#nc').style.display=cs.value==='__new'?'grid':'none';if(cs.value==='__new')$('#nc_name').focus()}}
   setTimeout(()=>{const f=$('#sheet input:not([type=hidden]),#sheet select');if(isNew&&f&&matchMedia('(min-width:760px)').matches)f.focus()},50)}
+function calcHTML(title){const d=getDef();const n=(id,l,v,ph)=>`<div class="fld"><label for="${id}">${l}</label><input id="${id}" type="number" step="any" min="0" inputmode="decimal" ${ph?`placeholder="${ph}"`:''} value="${v??''}"></div>`;
+  return `<details class="calc" id="calc"><summary>Price calculator</summary><div class="in">
+  <div class="g2"><div class="fld"><label for="k_desc">Line description</label><input id="k_desc" value="${esc(title||'')}" placeholder="Built-in bookcase, white oak"></div>${n('k_lf','Linear feet (optional)','')}</div>
+  <h4>Your cost</h4><div class="g4">${n('k_mat','Sheet goods & lumber $','')}${n('k_hw','Hardware $','')}${n('k_fin','Finish & supplies $','')}${n('k_oth','Delivery, subs, other $','')}</div>
+  <h4>Hours</h4><div class="g4">${n('k_hd','Design','')}${n('k_hb','Build','')}${n('k_hf','Finish','')}${n('k_hi','Install','')}</div>
+  <h4>Rates</h4><div class="g2">${n('k_rate','Shop rate $/hr',d.rate)}${n('k_mu','Materials markup %',d.markup)}</div>
+  <div class="res" id="k_res"></div>
+  <div class="acts"><button type="button" class="btn sm" data-calc="one">Add as one line</button><button type="button" class="btn sm ghost" data-calc="two">Add as materials + labor</button><button type="button" class="btn sm ghost" data-calc="def">Save rate & markup as default</button></div>
+  </div></details>`}
+function calc(){const v=id=>+($('#'+id)?.value)||0;const cost=v('k_mat')+v('k_hw')+v('k_fin')+v('k_oth');const hrs=v('k_hd')+v('k_hb')+v('k_hf')+v('k_hi');const rate=v('k_rate'),mu=v('k_mu'),lf=v('k_lf');
+  const matBill=cost*(1+mu/100),labor=hrs*rate,price=matBill+labor;return{cost,hrs,rate,mu,lf,matBill,labor,price,perHr:hrs?(price-cost)/hrs:0,perLf:lf?price/lf:0,margin:price?(price-cost)/price*100:0}}
+function drawCalc(){const r=calc(),el=$('#k_res');if(!el)return;if(!r.price){el.innerHTML='<span class="meta">Enter your costs and hours to see a price.</span>';return}
+  const f=[];
+  if(r.lf){if(r.perLf<BAND.low)f.push(['bad',`${money(Math.round(r.perLf))}/lin ft is under the usual ${money(BAND.low)}–${money(BAND.high)} for custom built-ins. You can likely charge more.`]);else if(r.perLf>BAND.high)f.push(['warn',`${money(Math.round(r.perLf))}/lin ft is above the usual ${money(BAND.low)}–${money(BAND.high)} range. Make sure the scope justifies it.`]);else f.push(['ok',`${money(Math.round(r.perLf))}/lin ft is inside the usual ${money(BAND.low)}–${money(BAND.high)} range.`])}
+  if(r.hrs&&r.rate<75)f.push(['warn',`At ${money(r.rate)}/hr you're below what custom cabinet shops typically charge. A loaded shop rate usually needs to cover tools, insurance, truck and unbilled hours.`]);
+  if(r.price<2000)f.push(['warn','Under $2,000. Small jobs don\'t move the $20k month much.']);
+  el.innerHTML=`<div class="row"><span>Materials billed (${money(r.cost)} + ${r.mu}%)</span><b>${money(r.matBill)}</b></div><div class="row"><span>Labor (${r.hrs} hr × ${money(r.rate)})</span><b>${money(r.labor)}</b></div>
+  <div class="row big"><span>Price</span><b>${money(Math.round(r.price))}</b></div>
+  <div class="row meta"><span>You keep after materials</span><span>${money(Math.round(r.price-r.cost))} (${Math.round(r.margin)}%)</span></div>${r.hrs?`<div class="row meta"><span>Per hour of your time</span><span>${money(Math.round(r.perHr))}</span></div>`:''}${r.price?`<div class="row meta"><span>Share of $20k month</span><span>${Math.round(r.price/GOAL*100)}%</span></div>`:''}
+  ${f.map(([k,t])=>`<div class="flag ${k}">${esc(t)}</div>`).join('')}`}
+function addCalc(mode){const r=calc();if(!r.price){toast('Enter costs or hours first');return}const d=$('#k_desc').value.trim()||($('#f_title')?.value.trim())||'Custom work';const it=readItems().filter(i=>i.desc||i.price);const R=x=>Math.round(x*100)/100;
+  if(mode==='one')it.push({desc:d+(r.lf?` (${r.lf} lin ft)`:''),qty:1,price:Math.round(r.price)});
+  else{if(r.matBill)it.push({desc:d+': materials, hardware & finish',qty:1,price:R(r.matBill)});if(r.labor)it.push({desc:d+': design, build & install',qty:1,price:R(r.labor)})}
+  redrawItems(it);toast('Added to the quote')}
 function readItems(){return [...document.querySelectorAll('#items .it')].map(r=>({desc:r.querySelector('[data-k=desc]').value.trim(),qty:+r.querySelector('[data-k=qty]').value||0,price:+r.querySelector('[data-k=price]').value||0}))}
 function drawTot(){const o={items:readItems(),tax:$('#f_tax')?.value,deposit:$('#f_deposit')?.value};const t=tot(o);$('#tot').innerHTML=`<span>Subtotal ${money(t.sub)}${+o.tax?` · Tax ${money(t.tax)}`:''}</span><b>Total ${money(t.total)}</b>${+o.deposit?`<span>Deposit ${o.deposit}% = ${money(t.dep)} · Balance ${money(t.total-t.dep)}</span>`:''}`}
 function redrawItems(items){const box=$('#items');box.outerHTML=itemsHTML(items);$('#tot').remove();drawTot()}
@@ -294,7 +335,8 @@ const ACT={
  copyQ(id){copy(docText(form&&form.o.id===id?form.o:byId('quotes',id),'Quote'))},
  copyI(id){copy(docText(form&&form.o.id===id?form.o:byId('invoices',id),'Invoice'))}};
 
-document.addEventListener('click',e=>{const b=e.target.closest('[data-act],[data-open],[data-new],[data-new-for],[data-f],[data-close],[data-rm],#addLine,#delBtn,#fab,[data-pick]');if(!b)return;
+document.addEventListener('click',e=>{const b=e.target.closest('[data-calc],[data-act],[data-open],[data-new],[data-new-for],[data-f],[data-close],[data-rm],#addLine,#delBtn,#fab,[data-pick]');if(!b)return;
+ if(b.dataset.calc){if(b.dataset.calc==='def'){const r=calc();setDef({rate:r.rate,markup:r.mu});toast('Saved as your default rate and markup')}else addCalc(b.dataset.calc);return}
  if(b.dataset.act){e.stopPropagation();ACT[b.dataset.act](b.dataset.id);return}
  if(b.dataset.close!==undefined){closeForm();return}
  if(b.id==='fab'){$('#sheet').innerHTML=`<div class="hd"><h2>New…</h2><button class="x" data-close aria-label="Close">×</button></div><div class="choose">${[['requests','Request','Someone wants a quote'],['quotes','Quote','Price out a project'],['jobs','Job','Put work on the board'],['invoices','Invoice','Bill a client'],['clients','Client','Add a contact']].map(([k,t,s])=>`<button data-pick="${k}"><b>${t}</b><span>${s}</span></button>`).join('')}</div>`;$('#veil').classList.add('open');return}
@@ -306,7 +348,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act],[data
  if(b.dataset.rm!==undefined){const it=readItems();it.splice(+b.dataset.rm,1);redrawItems(it);return}
  if(b.id==='addLine'){redrawItems([...readItems(),{desc:'',qty:1,price:0}]);document.querySelector('#items .it:last-of-type input')?.focus();return}
  if(b.id==='delBtn'){if(!form.armed){form.armed=true;b.textContent='Tap again to delete';return}const{c,o}=form;closeForm();del(c,o.id);toast('Deleted')}});
-document.addEventListener('input',e=>{if(e.target.id==='srch'){srch=e.target.value;render()}else if(e.target.closest('#items')||e.target.id==='f_tax'||e.target.id==='f_deposit')drawTot()});
+document.addEventListener('input',e=>{if(e.target.closest('#calc')){drawCalc();return}if(e.target.id==='srch'){srch=e.target.value;render()}else if(e.target.closest('#items')||e.target.id==='f_tax'||e.target.id==='f_deposit')drawTot()});
 document.addEventListener('change',e=>{if(e.target.id==='preset'&&e.target.value!==''){const p=PRESETS[+e.target.value];const it=readItems().filter(i=>i.desc||i.price);it.push({desc:p[0]+(p[1]!=='each'&&p[1]!=='lot'?` (per ${p[1]})`:''),qty:1,price:0});redrawItems(it)}});
 document.addEventListener('submit',e=>{e.preventDefault();if(form)submit()});
 $('#veil').addEventListener('click',e=>{if(e.target.id==='veil')closeForm()});
