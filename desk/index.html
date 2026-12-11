@@ -98,6 +98,12 @@ main{padding:clamp(18px,3vw,36px) max(4vw,16px) 110px;max-width:1240px;width:100
 .login form{background:var(--bg);border-radius:18px;padding:28px;width:min(400px,100%);display:grid;gap:12px}
 .login p{margin:0;color:var(--mute)}.login .err{color:var(--red);font-weight:700}
 .out{margin-top:auto;background:transparent;border:1px solid #ffffff33;color:inherit;border-radius:10px;min-height:40px}
+.mrow{display:grid;grid-template-columns:70px minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line);font-size:15px}
+.mrow .bars{display:grid;gap:3px}.mrow .bars div{height:8px;border-radius:5px;background:var(--sage)}.mrow .bars div.sp{background:light-dark(#c9b9a0,#6b5a43)}
+.mrow b{font-family:Montserrat;white-space:nowrap;text-align:right}
+.tbl{display:grid;gap:0}.tbl .tr{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-top:1px solid var(--line);font-size:15px}.tbl .tr span:last-child{white-space:nowrap;font-weight:700}
+.legend{display:flex;gap:14px;font-size:13px;color:var(--mute);margin-bottom:4px}.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--sage);margin-right:5px;vertical-align:-1px}.legend i.sp{background:light-dark(#c9b9a0,#6b5a43)}
+.stack{display:grid;gap:16px}
 .calc{border:1.5px solid var(--sage);border-radius:12px;background:var(--panel);margin-bottom:10px}
 .calc summary{padding:12px 14px;font-weight:700;cursor:pointer;min-height:44px;list-style-position:inside}
 .calc .in{padding:0 14px 14px;display:grid;gap:12px}
@@ -132,15 +138,23 @@ main{padding:clamp(18px,3vw,36px) max(4vw,16px) 110px;max-width:1240px;width:100
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js"></script>
 <script>
 {
-const COLS=['clients','requests','quotes','jobs','invoices'];
-const S={clients:[],requests:[],quotes:[],jobs:[],invoices:[]};
-const VIEWS=[['home','Home'],['requests','Requests'],['quotes','Quotes'],['jobs','Jobs'],['invoices','Invoices'],['schedule','Schedule'],['clients','Clients']];
+const COLS=['clients','requests','quotes','jobs','invoices','expenses','mileage'];
+const MONEY_COLS=['expenses','mileage'];
+const S={clients:[],requests:[],quotes:[],jobs:[],invoices:[],expenses:[],mileage:[]};
+const VIEWS=[['home','Home'],['requests','Requests'],['quotes','Quotes'],['jobs','Jobs'],['invoices','Invoices'],['money','Money'],['schedule','Schedule'],['clients','Clients']];
 const STAGES=['Design','Materials','Build','Finish','Install','Done'];
 const SERVICES=['Built-ins','Fireplace surround','Media wall','Custom furniture','Venetian plaster','Signs & gifts','Other'];
 const SOURCES=['Website','Facebook','Instagram','Etsy','Referral','Realtor','Builder','Repeat client','Other'];
 const COUNTIES=['Talbot','Caroline','Dorchester',"Queen Anne's",'Other MD','Out of state'];
 const PRESETS=[['Built-in cabinetry','lin ft'],['Fireplace surround','each'],['Media wall','each'],['Venetian plaster','sq ft'],['Custom furniture piece','each'],['Design & drawings','each'],['Installation labor','hr'],['Materials','lot'],['Engraved closing-gift board','each']];
 const GOAL=20000;
+/* Expense categories and where each lands on a sole proprietor's Schedule C. Confirm with the CPA. */
+const CATS=[['Materials & hardware','Part III: cost of goods sold (purchases)'],['Subcontractors','Line 11: contract labor'],['Tools & equipment','Line 13: depreciation / Section 179'],['Shop supplies','Line 22: supplies'],['Advertising & website','Line 8: advertising'],['Software & subscriptions','Line 27a: other expenses'],['Insurance','Line 15: insurance'],['Licenses & fees','Line 23: taxes and licenses'],['Professional fees','Line 17: legal and professional'],['Vehicle & fuel','Line 9: car and truck'],['Shop rent','Line 20b: rent, other business property'],['Utilities','Line 25: utilities'],['Repairs & maintenance','Line 21: repairs and maintenance'],['Meals','Line 24b: meals (usually 50%)'],['Office','Line 18: office expense'],['Other','Line 27a: other expenses']];
+const SCHED=Object.fromEntries(CATS);
+/* IRS business standard mileage rates (start date, $/mile). 2026 rose mid-year (Announcement 2026-11). Add next year's when the IRS publishes it. */
+const MILE_RATES=[['2026-07-01',0.76],['2026-01-01',0.725],['2025-01-01',0.70]];
+const mileRate=d=>(MILE_RATES.find(([s])=>(d||TODAY)>=s)||MILE_RATES[MILE_RATES.length-1])[1];
+const PAYS=['','Business debit','Business card','Personal card','Cash','Check'];
 /* Pricing defaults: editable in the calculator and remembered on this device. Market bands from 2026 cost guides (custom built-ins installed). */
 const PRICE_DEF={rate:85,markup:25};
 const BAND={low:400,high:1000};
@@ -148,7 +162,7 @@ const getDef=()=>{try{return{...PRICE_DEF,...JSON.parse(localStorage.getItem('mc
 const setDef=d=>{try{localStorage.setItem('mci_price',JSON.stringify(d))}catch(e){}};
 const SITE='https://www.midshorecustominteriors.com';
 const sb=window.supabase.createClient('https://tmvuitknxiujxzwnuulk.supabase.co','sb_publishable_njf8486ZN32L4RPaqc6HLg_d0T6O5XW');
-let view='home',filt={},srch='',form=null,offline=false;
+let view='home',filt={},srch='',form=null,offline=false,moneyMissing=false;
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=n=>{n=+n||0;return n.toLocaleString('en-US',{style:'currency',currency:'USD',minimumFractionDigits:n%1?2:0,maximumFractionDigits:2})};
@@ -172,6 +186,7 @@ async function save(c,o){o.updated=Date.now();const i=S[c].findIndex(x=>x.id===o
   if(error){offline=true;render();toast('Could not save: '+error.message)}}
 async function del(c,id){S[c]=S[c].filter(x=>x.id!==id);render();const{error}=await sb.from(c).delete().eq('id',id);if(error)toast('Could not delete: '+error.message)}
 async function load(quiet){const res=await Promise.all(COLS.map(c=>sb.from(c).select(c==='quotes'?'id,data,token':'id,data').limit(5000)));
+  moneyMissing=false;MONEY_COLS.forEach(c=>{const n=COLS.indexOf(c);if(res[n].error){moneyMissing=true;res[n]={data:[]}}});
   const bad=res.find(r=>r.error);if(bad){offline=true;render();if(!quiet)toast('Could not load: '+bad.error.message);return}
   COLS.forEach((c,n)=>S[c]=res[n].data.map(r=>({...r.data,id:r.id,...(r.token?{token:r.token}:{})})));offline=false;if(!form)render();else nav()}
 
@@ -240,7 +255,60 @@ function clients(){const cs=S.clients.filter(c=>match(c.name,c.phone,c.email,c.a
   return top('Clients',S.clients.length+' on file',`<button class="btn" data-new="clients">New client</button>`)+filters('c',[],1)+
   `<div class="list">${cs.map(c=>{const paid=S.invoices.filter(i=>i.clientId===c.id&&i.status==='Paid').reduce((a,i)=>a+tot(i).total,0);const nj=S.jobs.filter(j=>j.clientId===c.id).length;return `<div class="card tap" data-open="clients" data-id="${c.id}"><div class="hd"><b>${esc(c.name)}</b>${paid?`<span class="amt">${money(paid)}</span>`:''}</div><div class="meta">${c.phone?`<span>${esc(c.phone)}</span>`:''}${c.email?`<span>${esc(c.email)}</span>`:''}${c.county?`<span>${esc(c.county)}</span>`:''}${nj?`<span>${nj} job${nj>1?'s':''}</span>`:''}${c.source?`<span>via ${esc(c.source)}</span>`:''}</div></div>`}).join('')||empty('No clients yet.')}</div>`}
 
-function render(){nav();const fn={home,requests,quotes,jobs,invoices,schedule,clients}[view]||home;const el=$('#main');const a=document.activeElement?.id;const pos=a==='srch'?document.activeElement.selectionStart:null;
+/* ---------- money ---------- */
+function mRange(p){const d=new Date(),y=d.getFullYear(),m=d.getMonth();const pad=n=>String(n).padStart(2,'0');const last=(yy,mm)=>new Date(yy,mm+1,0).getDate();
+  if(p==='This month')return[`${y}-${pad(m+1)}-01`,`${y}-${pad(m+1)}-${last(y,m)}`];
+  if(p==='Last month'){const ly=m?y:y-1,lm=m?m-1:11;return[`${ly}-${pad(lm+1)}-01`,`${ly}-${pad(lm+1)}-${last(ly,lm)}`]}
+  if(p==='This year')return[`${y}-01-01`,`${y}-12-31`];if(p==='Last year')return[`${y-1}-01-01`,`${y-1}-12-31`];return['0000','9999']}
+const inR=(d,[a,b])=>d&&d>=a&&d<=b;
+const paidIn=r=>S.invoices.filter(i=>i.status==='Paid'&&inR(i.paidDate,r));
+const expIn=r=>S.expenses.filter(e=>inR(e.date,r));
+const milesIn=r=>S.mileage.filter(m=>inR(m.date,r));
+const mileDed=list=>list.reduce((a,m)=>a+(+m.miles||0)*mileRate(m.date),0);
+const sum=(l,f)=>l.reduce((a,x)=>a+(+f(x)||0),0);
+const jobCost=j=>sum(S.expenses.filter(e=>e.jobId===j.id),e=>e.amount);
+const jobBilled=j=>sum(S.invoices.filter(i=>i.jobId===j.id||(j.quoteId&&i.quoteId===j.quoteId)),i=>tot(i).total);
+const jname=id=>{const j=byId('jobs',id);return j?(j.title||'Job')+(j.clientId?' · '+cname(j.clientId):''):''};
+function moneyView(){
+  if(moneyMissing)return top('Money','Expenses, receipts, mileage and profit.')+`<div class="note">One setup step left: run <b>money_tab.sql</b> in the Supabase SQL Editor for the midshore project. After that, this tab turns on.</div>`;
+  const per=filt.m||'This month',r=mRange(per);const inc=paidIn(r),ex=expIn(r),mi=milesIn(r);
+  const collected=sum(inc,i=>tot(i).total),spent=sum(ex,e=>e.amount),ded=mileDed(mi),profit=collected-spent;
+  const y=(per==='Last year'?new Date().getFullYear()-1:new Date().getFullYear());
+  const months=[...Array(12)].map((_,k)=>{const mm=`${y}-${String(k+1).padStart(2,'0')}`,rr=[mm+'-01',mm+'-31'];return{k,mm,c:sum(paidIn(rr),i=>tot(i).total),s:sum(expIn(rr),e=>e.amount)}}).filter(o=>o.mm<=TODAY.slice(0,7)&&(o.c||o.s||o.mm===TODAY.slice(0,7)));
+  const peak=Math.max(1,...months.map(o=>Math.max(o.c,o.s)));
+  const rate=getDef().rate;
+  const js=S.jobs.filter(j=>+j.value||jobCost(j)).map(j=>{const cost=jobCost(j),val=+j.value||0,pr=val-cost,h=+j.hours||0;return{j,cost,val,pr,h,ph:h?pr/h:0}}).sort((a,b)=>(b.j.doneDate||b.j.install||'').localeCompare(a.j.doneDate||a.j.install||''));
+  const bycat=CATS.map(([c])=>[c,sum(ex.filter(e=>e.category===c),e=>e.amount)]).filter(x=>x[1]).sort((a,b)=>b[1]-a[1]);
+  const exl=ex.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||''));const mil=mi.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+  return top('Money','Cash in, cash out, and what each job really made.',`<div class="acts" style="margin:0"><button class="btn" data-new="expenses">New expense</button><button class="btn ghost" data-new="mileage">Log miles</button></div>`)+filters('m',['This month','Last month','This year','Last year','All'])+
+  `<div class="kpis"><div class="kpi"><span>Collected</span><b>${money(collected)}</b><small>${inc.length} paid invoice${inc.length==1?'':'s'}</small></div>
+  <div class="kpi"><span>Spent</span><b>${money(spent)}</b><small>${ex.length} expense${ex.length==1?'':'s'}</small></div>
+  <div class="kpi"><span>Profit</span><b style="color:${profit<0?'var(--red)':'inherit'}">${money(profit)}</b><small>${collected?Math.round(profit/collected*100)+'% of collected':'collected minus spent'}</small></div>
+  <div class="kpi"><span>Mileage deduction</span><b>${money(Math.round(ded))}</b><small>${Math.round(sum(mi,m=>m.miles))} business miles</small></div></div>
+  <div class="cols"><div class="stack"><div class="box"><h2>By month, ${y}</h2><div class="legend"><span><i></i>Collected</span><span><i class="sp"></i>Spent</span></div>${months.map(o=>`<div class="mrow"><span>${new Date(o.mm+'-15T12:00').toLocaleDateString('en-US',{month:'short'})}</span><div class="bars"><div style="width:${o.c/peak*100}%"></div><div class="sp" style="width:${o.s/peak*100}%"></div></div><b>${money(Math.round(o.c-o.s))}</b></div>`).join('')||empty('No money in or out yet this year.')}</div>
+  <div class="box"><h2>Spending by category</h2>${bycat.length?`<div class="tbl">${bycat.map(([c,v])=>`<div class="tr"><span>${esc(c)}</span><span>${money(v)}</span></div>`).join('')}</div>`:empty('No expenses in this period.')}</div></div>
+  <div class="stack"><div class="box"><h2>Job costing</h2><p class="meta" style="margin:0 0 8px">Job value minus expenses tagged to the job. Add hours worked on the job to see what you earned per hour.</p><div class="list">${js.length?js.map(o=>`<div class="card tap" data-open="jobs" data-id="${o.j.id}"><div class="hd"><b>${esc(o.j.title||'Job')}</b><span class="amt">${money(Math.round(o.pr))}</span></div><div class="meta"><span>${esc(cname(o.j.clientId))}</span><span>Value ${money(o.val)}</span><span>Costs ${money(o.cost)}</span>${o.val?`<span>${Math.round(o.pr/o.val*100)}% kept</span>`:''}${o.h?`<span>${o.h} hr</span>`:''}</div>${o.h?`<div>${chip(money(Math.round(o.ph))+'/hr',o.ph<rate?'bad':'')}${o.ph<rate?` <span class="meta">under your ${money(rate)} rate</span>`:''}</div>`:''}</div>`).join(''):empty('Jobs show here once they have a value or tagged expenses.')}</div></div></div></div>
+  <div class="cols" style="margin-top:16px"><div class="box"><h2>Expenses</h2><div class="list">${exl.map(e=>`<div class="card tap" data-open="expenses" data-id="${e.id}"><div class="hd"><b>${esc(e.vendor||e.category||'Expense')}</b><span class="amt">${money(e.amount)}</span></div><div class="meta"><span>${fd(e.date)}</span><span>${esc(e.category||'')}</span><span>${e.jobId?esc(jname(e.jobId)):'Overhead'}</span>${e.receipt?chip('Receipt'):chip('No receipt','warn')}</div></div>`).join('')||empty('Tap “New expense” and snap the receipt.')}</div></div>
+  <div class="box"><h2>Mileage</h2><div class="list">${mil.map(m=>`<div class="card tap" data-open="mileage" data-id="${m.id}"><div class="hd"><b>${esc(m.purpose||'Business trip')}</b><span class="amt">${+m.miles||0} mi</span></div><div class="meta"><span>${fd(m.date)}</span>${m.jobId?`<span>${esc(jname(m.jobId))}</span>`:''}<span>${money((+m.miles||0)*mileRate(m.date))} at ${mileRate(m.date)*100}¢</span></div></div>`).join('')||empty('Log trips to clients, suppliers and the lumberyard.')}</div></div></div>
+  <div class="box" style="margin-top:16px"><h2>Tax time</h2><p class="meta" style="margin:0 0 10px">A spreadsheet for your CPA: income, expenses grouped by Schedule C line, mileage, and every transaction. Estimates only, not tax advice.</p><div class="acts"><button class="btn" data-act="csv" data-id="${y}">Export ${y} for CPA</button>${per!=='Last year'?`<button class="btn ghost" data-act="csv" data-id="${y-1}">Export ${y-1}</button>`:''}</div></div>`}
+function csvYear(y){const r=[`${y}-01-01`,`${y}-12-31`],inc=paidIn(r),ex=expIn(r),mi=milesIn(r);const q=v=>{v=String(v??'');return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};const f=n=>(Math.round((+n||0)*100)/100).toFixed(2);
+  const rows=[[`Midshore Custom Interiors: ${y} income and expenses`],['Cash basis. Estimates for your CPA; not tax advice.'],[],['SUMMARY'],['Item','Schedule C','Amount']];
+  const income=sum(inc,i=>tot(i).total),taxc=sum(inc,i=>tot(i).tax);rows.push(['Income collected (paid invoices)','Line 1: gross receipts',f(income)]);if(taxc)rows.push(['  of which sales tax collected','check with CPA',f(taxc)]);
+  let totalExp=0;CATS.forEach(([c,l])=>{const v=sum(ex.filter(e=>e.category===c),e=>e.amount);if(v){totalExp+=v;rows.push([c,l,f(v)])}});
+  const other=sum(ex.filter(e=>!SCHED[e.category]),e=>e.amount);if(other){totalExp+=other;rows.push(['Uncategorized','review',f(other)])}
+  const miles=sum(mi,m=>m.miles),ded=mileDed(mi);rows.push(['Total expenses','',f(totalExp)],[`Business miles (${Math.round(miles)}) at standard rate`,'Line 9: car and truck (alternative to actual vehicle costs)',f(ded)],['Net before mileage','',f(income-totalExp)],['Net after mileage deduction','',f(income-totalExp-ded)]);
+  if(ded&&ex.some(e=>e.category==='Vehicle & fuel'))rows.push(['NOTE: you logged both mileage and vehicle/fuel costs. For the same vehicle you generally use one method or the other; ask your CPA.']);
+  rows.push([],['TRANSACTIONS'],['Date','Type','Category','Schedule C','Vendor / client','Job','Paid with','Amount','Miles','Receipt','Notes']);
+  inc.forEach(i=>rows.push([i.paidDate,'Income','Invoice '+(i.no||''),'Line 1',cname(i.clientId),jname(i.jobId)||i.title||'',i.method||'',f(tot(i).total),'','','']));
+  ex.forEach(e=>rows.push([e.date,'Expense',e.category||'',SCHED[e.category]||'',e.vendor||'',e.jobId?jname(e.jobId):'Overhead',e.paidWith||'',f(e.amount),'',e.receipt?'yes':'no',e.notes||'']));
+  mi.forEach(m=>rows.push([m.date,'Mileage','Business miles','Line 9','',m.jobId?jname(m.jobId):'',`${mileRate(m.date)*100}¢/mi`,f((+m.miles||0)*mileRate(m.date)),m.miles,'',m.purpose||'']));
+  const txt=rows.map(r=>r.map(q).join(',')).join('\n');
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'text/csv'}));a.download=`Midshore ${y} books.csv`;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);toast(`${y} export downloaded`)}
+async function shrink(file){if(!file.type.startsWith('image/'))return file;try{const img=await createImageBitmap(file);const k=Math.min(1,1600/Math.max(img.width,img.height));const cv=document.createElement('canvas');cv.width=Math.round(img.width*k);cv.height=Math.round(img.height*k);cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);return await new Promise(r=>cv.toBlob(b=>r(b||file),'image/jpeg',.8))}catch(e){return file}}
+async function uploadReceipt(id,file){const blob=await shrink(file);const ext=blob.type==='application/pdf'?'pdf':blob.type==='image/jpeg'?'jpg':(file.name.split('.').pop()||'bin').toLowerCase();const path=`${id}-${Date.now()}.${ext}`;
+  const{error}=await sb.storage.from('receipts').upload(path,blob,{contentType:blob.type||'application/octet-stream'});if(error){toast('Receipt did not upload: '+error.message);return null}return path}
+
+function render(){nav();const fn={home,requests,quotes,jobs,invoices,money:moneyView,schedule,clients}[view]||home;const el=$('#main');const a=document.activeElement?.id;const pos=a==='srch'?document.activeElement.selectionStart:null;
   el.innerHTML=(offline?`<div class="note">Can’t reach your data right now. Check your connection; changes may not stick until it’s back.</div>`:'')+fn();
   if(a==='srch'){const s=$('#srch');if(s){s.focus();s.setSelectionRange(pos,pos)}}}
 
@@ -249,10 +317,12 @@ const F={
  clients:[['name','Name','text',1],['phone','Phone','tel'],['email','Email','email'],['address','Address','text',1],['county','County','select',0,COUNTIES],['source','How they found you','select',0,SOURCES],['notes','Notes','textarea',1]],
  requests:[['clientId','Client','client',1],['service','Service','select',0,SERVICES],['source','Source','select',0,SOURCES],['received','Received','date'],['assess','Site visit','date'],['status','Status','select',0,['New','Assessment','Quoted','Archived']],['details','What they want (size, room, finish, budget, timing)','textarea',1]],
  quotes:[['no','Quote #','text'],['clientId','Client','client'],['title','Project title','text',1],['status','Status','select',0,['Draft','Sent','Approved','Declined']],['sentDate','Sent on','date'],['items','Line items','items',1],['tax','Tax %','number'],['deposit','Deposit %','number'],['terms','Notes & terms','textarea',1]],
- jobs:[['title','Job title','text',1],['clientId','Client','client'],['stage','Stage','select',0,STAGES],['value','Job value ($)','number'],['start','Build start','date'],['install','Install date','date'],['notes','Shop notes (materials, finish, measurements)','textarea',1]],
+ jobs:[['title','Job title','text',1],['clientId','Client','client'],['stage','Stage','select',0,STAGES],['value','Job value ($)','number'],['hours','Hours worked (actual)','number'],['start','Build start','date'],['install','Install date','date'],['notes','Shop notes (materials, finish, measurements)','textarea',1]],
+ expenses:[['amount','Amount ($)','number'],['date','Date','date'],['vendor','Vendor','text'],['category','Category','select',0,CATS.map(c=>c[0])],['jobId','Job','job'],['paidWith','Paid with','select',0,PAYS],['receipt','Receipt photo','receipt',1],['notes','Notes','textarea',1]],
+ mileage:[['date','Date','date'],['miles','Miles (round trip)','number'],['purpose','Where and why','text',1],['jobId','Job','job',1]],
  invoices:[['no','Invoice #','text'],['clientId','Client','client'],['title','For','text',1],['status','Status','select',0,['Unpaid','Paid']],['due','Due','date'],['paidDate','Paid on','date'],['method','Paid by','select',0,['','Check','Cash','Zelle','Venmo','Card','Bank transfer']],['items','Line items','items',1],['tax','Tax %','number']]};
-const NAMES={clients:'client',requests:'request',quotes:'quote',jobs:'job',invoices:'invoice'};
-function blank(c){return{clients:{},requests:{received:TODAY,status:'New'},quotes:{no:nextNo('quotes','Q-',1001),status:'Draft',tax:0,deposit:50,items:[{desc:'',qty:1,unit:'each',price:0}],terms:'50% deposit to schedule the build. Balance due on install. Quote good for 30 days.'},jobs:{stage:'Design'},invoices:{no:nextNo('invoices','INV-',1001),status:'Unpaid',due:addDays(TODAY,14),tax:0,items:[{desc:'',qty:1,unit:'each',price:0}]}}[c]}
+const NAMES={clients:'client',requests:'request',quotes:'quote',jobs:'job',invoices:'invoice',expenses:'expense',mileage:'trip'};
+function blank(c){return{clients:{},requests:{received:TODAY,status:'New'},quotes:{no:nextNo('quotes','Q-',1001),status:'Draft',tax:0,deposit:50,items:[{desc:'',qty:1,unit:'each',price:0}],terms:'50% deposit to schedule the build. Balance due on install. Quote good for 30 days.'},jobs:{stage:'Design'},expenses:{date:TODAY,category:'Materials & hardware'},mileage:{date:TODAY},invoices:{no:nextNo('invoices','INV-',1001),status:'Unpaid',due:addDays(TODAY,14),tax:0,items:[{desc:'',qty:1,unit:'each',price:0}]}}[c]}
 function itemsHTML(items){return `<div class="items" id="items">${items.map((it,n)=>`<div class="it" data-n="${n}"><input aria-label="Description" placeholder="Description" data-k="desc" value="${esc(it.desc)}"><input aria-label="Quantity" type="number" step="any" inputmode="decimal" data-k="qty" value="${esc(it.qty)}"><input aria-label="Unit price" type="number" step="any" inputmode="decimal" placeholder="Price" data-k="price" value="${esc(it.price||'')}"><button type="button" class="rm" data-rm="${n}" aria-label="Remove line">×</button></div>`).join('')}
  <div class="acts"><button type="button" class="btn sm ghost" id="addLine">Add line</button><select id="preset" aria-label="Add a preset" style="max-width:240px;min-height:36px;border-radius:10px;border:1.5px solid var(--line);background:var(--panel)"><option value="">Add a preset…</option>${PRESETS.map((p,i)=>`<option value="${i}">${esc(p[0])} (${p[1]})</option>`).join('')}</select></div></div><div class="tot" id="tot"></div>`}
 function openForm(c,o){const isNew=!o;o=o?JSON.parse(JSON.stringify(o)):{id:newId(),...blank(c)};form={c,o,isNew,armed:false};
@@ -260,6 +330,8 @@ function openForm(c,o){const isNew=!o;o=o?JSON.parse(JSON.stringify(o)):{id:newI
   const fields=F[c].map(([k,l,t,w,op])=>{const v=o[k]??'';let inp;
     if(t==='select')inp=`<select id="f_${k}">${op.map(x=>`<option ${x===v?'selected':''}>${esc(x)}</option>`).join('')}</select>`;
     else if(t==='client')inp=`<select id="f_${k}"><option value="">— Pick a client —</option>${opts.map(x=>`<option value="${esc(x.id)}" ${x.id===v?'selected':''}>${esc(x.name)}</option>`).join('')}<option value="__new">+ New client…</option></select><div id="nc" class="grid" style="display:none;margin-top:6px"><input id="nc_name" placeholder="Client name" aria-label="New client name"><input id="nc_phone" type="tel" placeholder="Phone" aria-label="New client phone"><input id="nc_email" type="email" placeholder="Email" aria-label="New client email"><input id="nc_addr" placeholder="Address" aria-label="New client address"></div>`;
+    else if(t==='job')inp=`<select id="f_${k}"><option value="">${c==='expenses'?'Overhead (not one job)':'Not tied to a job'}</option>${S.jobs.slice().sort((a,b)=>(a.stage==='Done')-(b.stage==='Done')||(a.title||'').localeCompare(b.title||'')).map(j=>`<option value="${esc(j.id)}" ${j.id===v?'selected':''}>${esc(j.title||'Job')} · ${esc(cname(j.clientId))}${j.stage==='Done'?' (done)':''}</option>`).join('')}</select>`;
+    else if(t==='receipt')inp=`<input id="f_${k}" type="file" accept="image/*,application/pdf">${v?`<div class="acts"><button type="button" class="btn sm ghost" data-act="rcpt" data-id="${esc(v)}">View current receipt</button><span class="meta">Choosing a new photo replaces it.</span></div>`:''}`;
     else if(t==='textarea')inp=`<textarea id="f_${k}">${esc(v)}</textarea>`;
     else if(t==='items')inp=(c==='quotes'?calcHTML(o.title):'')+itemsHTML(o.items||[]);
     else inp=`<input id="f_${k}" type="${t}" ${t==='number'?'step="any" inputmode="decimal"':''} value="${esc(v)}">`;
@@ -299,14 +371,19 @@ function readItems(){return [...document.querySelectorAll('#items .it')].map(r=>
 function drawTot(){const o={items:readItems(),tax:$('#f_tax')?.value,deposit:$('#f_deposit')?.value};const t=tot(o);$('#tot').innerHTML=`<span>Subtotal ${money(t.sub)}${+o.tax?` · Tax ${money(t.tax)}`:''}</span><b>Total ${money(t.total)}</b>${+o.deposit?`<span>Deposit ${o.deposit}% = ${money(t.dep)} · Balance ${money(t.total-t.dep)}</span>`:''}`}
 function redrawItems(items){const box=$('#items');box.outerHTML=itemsHTML(items);$('#tot').remove();drawTot()}
 function closeForm(){$('#veil').classList.remove('open');form=null}
-function readForm(){const{c,o}=form;for(const[k,,t]of F[c]){if(t==='items'){o.items=readItems().filter(i=>i.desc||i.price);continue}const el=$('#f_'+k);if(!el)continue;o[k]=t==='number'?(el.value===''?'':+el.value):el.value.trim()}return o}
+function readForm(){const{c,o}=form;for(const[k,,t]of F[c]){if(t==='items'){o.items=readItems().filter(i=>i.desc||i.price);continue}if(t==='receipt')continue;const el=$('#f_'+k);if(!el)continue;o[k]=t==='number'?(el.value===''?'':+el.value):el.value.trim()}return o}
 async function submit(){const{c}=form;const o=readForm();
   if(o.clientId==='__new'){const nm=$('#nc_name').value.trim();if(!nm){toast('Give the new client a name');return}const nc={id:newId(),name:nm,phone:$('#nc_phone').value.trim(),email:$('#nc_email').value.trim(),address:$('#nc_addr').value.trim(),source:o.source&&SOURCES.includes(o.source)?o.source:''};o.clientId=nc.id;save('clients',nc)}
   if(c==='clients'&&!o.name){toast('Name is required');return}
   if(c==='invoices'&&o.status==='Paid'&&!o.paidDate)o.paidDate=TODAY;
   if(c==='quotes'&&o.status==='Sent'&&!o.sentDate)o.sentDate=TODAY;
   if(c==='jobs'&&o.quoteId===undefined)o.quoteId='';
-  closeForm();await save(c,o);toast(NAMES[c][0].toUpperCase()+NAMES[c].slice(1)+' saved')}
+  if(c==='expenses'&&!(+o.amount)){toast('Enter the amount');return}
+  if(c==='mileage'&&!(+o.miles)){toast('Enter the miles');return}
+  const file=c==='expenses'?$('#f_receipt')?.files?.[0]:null;
+  closeForm();
+  if(file){toast('Uploading receipt…');const p=await uploadReceipt(o.id,file);if(p){if(o.receipt)sb.storage.from('receipts').remove([o.receipt]);o.receipt=p}}
+  await save(c,o);toast(NAMES[c][0].toUpperCase()+NAMES[c].slice(1)+' saved')}
 
 /* ---------- actions ---------- */
 function docText(o,kind){const t=tot(o),c=byId('clients',o.clientId)||{};const L=['Midshore Custom Interiors','(443) 366-8047 · dom@midshorecustominteriors.com','',`${kind} ${o.no} · ${new Date().toLocaleDateString('en-US')}`,`For: ${c.name||''}${c.address?', '+c.address:''}`,o.title?'Project: '+o.title:'',''];
@@ -333,13 +410,15 @@ const ACT={
  adv(id){const j=byId('jobs',id);const s=STAGES[Math.min(STAGES.length-1,STAGES.indexOf(j.stage||'Design')+1)];save('jobs',{...j,stage:s,...(s==='Done'?{doneDate:TODAY}:{})});toast('Moved to '+s)},
  paid(id){save('invoices',{...byId('invoices',id),status:'Paid',paidDate:TODAY});toast('Paid. Nice.')},
  copyQ(id){copy(docText(form&&form.o.id===id?form.o:byId('quotes',id),'Quote'))},
- copyI(id){copy(docText(form&&form.o.id===id?form.o:byId('invoices',id),'Invoice'))}};
+ copyI(id){copy(docText(form&&form.o.id===id?form.o:byId('invoices',id),'Invoice'))},
+ csv(y){csvYear(+y)},
+ async rcpt(path){const w=window.open('','_blank');const{data,error}=await sb.storage.from('receipts').createSignedUrl(path,600);if(error||!data){w&&w.close();toast('Could not open the receipt');return}if(w)w.location=data.signedUrl;else location.href=data.signedUrl}};
 
 document.addEventListener('click',e=>{const b=e.target.closest('[data-calc],[data-act],[data-open],[data-new],[data-new-for],[data-f],[data-close],[data-rm],#addLine,#delBtn,#fab,[data-pick]');if(!b)return;
  if(b.dataset.calc){if(b.dataset.calc==='def'){const r=calc();setDef({rate:r.rate,markup:r.mu});toast('Saved as your default rate and markup')}else addCalc(b.dataset.calc);return}
  if(b.dataset.act){e.stopPropagation();ACT[b.dataset.act](b.dataset.id);return}
  if(b.dataset.close!==undefined){closeForm();return}
- if(b.id==='fab'){$('#sheet').innerHTML=`<div class="hd"><h2>New…</h2><button class="x" data-close aria-label="Close">×</button></div><div class="choose">${[['requests','Request','Someone wants a quote'],['quotes','Quote','Price out a project'],['jobs','Job','Put work on the board'],['invoices','Invoice','Bill a client'],['clients','Client','Add a contact']].map(([k,t,s])=>`<button data-pick="${k}"><b>${t}</b><span>${s}</span></button>`).join('')}</div>`;$('#veil').classList.add('open');return}
+ if(b.id==='fab'){$('#sheet').innerHTML=`<div class="hd"><h2>New…</h2><button class="x" data-close aria-label="Close">×</button></div><div class="choose">${[['requests','Request','Someone wants a quote'],['quotes','Quote','Price out a project'],['jobs','Job','Put work on the board'],['invoices','Invoice','Bill a client'],['expenses','Expense','Log a purchase and snap the receipt'],['mileage','Miles','Log a business trip'],['clients','Client','Add a contact']].map(([k,t,s])=>`<button data-pick="${k}"><b>${t}</b><span>${s}</span></button>`).join('')}</div>`;$('#veil').classList.add('open');return}
  if(b.dataset.pick){openForm(b.dataset.pick);return}
  if(b.dataset.new){openForm(b.dataset.new);return}
  if(b.dataset.newFor){const cid=form.o.id;openForm(b.dataset.newFor);$('#f_clientId').value=cid;return}
@@ -347,7 +426,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-calc],[dat
  if(b.dataset.f){filt[b.dataset.f]=b.dataset.v;render();return}
  if(b.dataset.rm!==undefined){const it=readItems();it.splice(+b.dataset.rm,1);redrawItems(it);return}
  if(b.id==='addLine'){redrawItems([...readItems(),{desc:'',qty:1,price:0}]);document.querySelector('#items .it:last-of-type input')?.focus();return}
- if(b.id==='delBtn'){if(!form.armed){form.armed=true;b.textContent='Tap again to delete';return}const{c,o}=form;closeForm();del(c,o.id);toast('Deleted')}});
+ if(b.id==='delBtn'){if(!form.armed){form.armed=true;b.textContent='Tap again to delete';return}const{c,o}=form;closeForm();if(c==='expenses'&&o.receipt)sb.storage.from('receipts').remove([o.receipt]);del(c,o.id);toast('Deleted')}});
 document.addEventListener('input',e=>{if(e.target.closest('#calc')){drawCalc();return}if(e.target.id==='srch'){srch=e.target.value;render()}else if(e.target.closest('#items')||e.target.id==='f_tax'||e.target.id==='f_deposit')drawTot()});
 document.addEventListener('change',e=>{if(e.target.id==='preset'&&e.target.value!==''){const p=PRESETS[+e.target.value];const it=readItems().filter(i=>i.desc||i.price);it.push({desc:p[0]+(p[1]!=='each'&&p[1]!=='lot'?` (per ${p[1]})`:''),qty:1,price:0});redrawItems(it)}});
 document.addEventListener('submit',e=>{e.preventDefault();if(form)submit()});
