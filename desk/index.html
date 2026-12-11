@@ -142,7 +142,7 @@ const COUNTIES=['Talbot','Caroline','Dorchester',"Queen Anne's",'Other MD','Out 
 const PRESETS=[['Built-in cabinetry','lin ft'],['Fireplace surround','each'],['Media wall','each'],['Venetian plaster','sq ft'],['Custom furniture piece','each'],['Design & drawings','each'],['Installation labor','hr'],['Materials','lot'],['Engraved closing-gift board','each']];
 const GOAL=20000;
 /* Pricing defaults: editable in the calculator and remembered on this device. Market bands from 2026 cost guides (custom built-ins installed). */
-const PRICE_DEF={rate:50,markup:20};
+const PRICE_DEF={rate:85,markup:25};
 const BAND={low:400,high:1000};
 const getDef=()=>{try{return{...PRICE_DEF,...JSON.parse(localStorage.getItem('mci_price')||'{}')}}catch(e){return{...PRICE_DEF}}};
 const setDef=d=>{try{localStorage.setItem('mci_price',JSON.stringify(d))}catch(e){}};
